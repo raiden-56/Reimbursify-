@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: reimbursify-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: reimbursify
+      POSTGRES_PASSWORD: reimbursify
+      POSTGRES_DB: reimbursify
+    ports:
+      - "5433:5432"
+    volumes:
+      - reimbursify-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reimbursify"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+volumes:
+  reimbursify-pg:

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.local
+apps/api/storage/
+apps/api/.tesseract-cache/
+*.traineddata
+*.log
+.DS_Store

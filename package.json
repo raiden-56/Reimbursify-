@@ -1,0 +1,37 @@
+{
+  "name": "reimbursify",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Reimbursify — smart reimbursement and expense management platform",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down",
+    "db:migrate": "npm run db:migrate -w @reimbursify/api",
+    "db:seed": "npm run db:seed -w @reimbursify/api",
+    "db:reset": "npm run db:reset -w @reimbursify/api",
+    "setup": "npm run db:up && npm run db:migrate && npm run db:seed",
+    "dev": "concurrently -n api,web -c green,yellow \"npm run dev -w @reimbursify/api\" \"npm run dev -w @reimbursify/web\"",
+    "build": "npm run build -w @reimbursify/web",
+    "test": "npm run test -w @reimbursify/shared && npm run test -w @reimbursify/api",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.0",
+    "typescript": "~5.9.3"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "allowScripts": {
+    "@prisma/engines@6.19.3": true,
+    "@prisma/client@6.19.3": true,
+    "prisma@6.19.3": true,
+    "esbuild@0.28.2": true,
+    "esbuild@0.25.12": true,
+    "sharp@0.34.5": true
+  }
+}

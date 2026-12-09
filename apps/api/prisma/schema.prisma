@@ -1,0 +1,782 @@
+// Reimbursify data model.
+// Money is stored as integer minor units (paise for INR). All org-owned rows carry orgId for tenant isolation.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum OrgRole {
+  EMPLOYEE
+  MANAGER
+  FINANCE
+  ORG_ADMIN
+}
+
+enum MemberStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+}
+
+enum ClaimStatus {
+  DRAFT
+  PENDING_APPROVAL
+  INFO_REQUESTED
+  PENDING_FINANCE
+  APPROVED
+  PAYMENT_PROCESSING
+  PAYMENT_FAILED
+  REIMBURSED
+  REJECTED
+  CANCELLED
+}
+
+enum ClaimType {
+  EXPENSE
+  MILEAGE
+  RECURRING
+}
+
+enum ReceiptStatus {
+  UPLOADED
+  RECOGNISING
+  OCR
+  ANALYSING
+  EXTRACTING
+  CHECKING
+  READY
+  NEEDS_MANUAL
+  FAILED
+}
+
+enum PolicyRuleType {
+  MAX_PER_CLAIM
+  MONTHLY_LIMIT
+  ANNUAL_LIMIT
+  RECEIPT_REQUIRED_ABOVE
+  GST_INVOICE_REQUIRED_ABOVE
+  SUBMISSION_WINDOW_DAYS
+  APPROVAL_REQUIRED_ABOVE
+  PURPOSE_REQUIRED
+  NOT_REIMBURSABLE
+}
+
+enum ApproverType {
+  REPORTING_MANAGER
+  DEPARTMENT_HEAD
+  SPECIFIC_USER
+  ROLE
+}
+
+enum ApprovalDecision {
+  APPROVED
+  PARTIALLY_APPROVED
+  REJECTED
+  INFO_REQUESTED
+  FINANCE_VERIFIED
+}
+
+enum PaymentMethod {
+  NEFT
+  IMPS
+  RTGS
+  UPI
+  BANK_TRANSFER
+  CHEQUE
+  CASH
+  PAYROLL
+}
+
+enum PaymentStatus {
+  INITIATED
+  SUCCEEDED
+  FAILED
+}
+
+enum AuthTokenType {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
+enum SubscriptionPlan {
+  FREE
+  TEAM
+  BUSINESS
+  ENTERPRISE
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum IntegrationStatus {
+  NOT_CONNECTED
+  PENDING_AUTHORIZATION
+  CONNECTED
+  ERROR
+}
+
+enum RecurringFrequency {
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+model User {
+  id                String    @id @default(cuid())
+  email             String    @unique
+  name              String
+  passwordHash      String
+  phone             String?
+  emailVerifiedAt   DateTime?
+  isPlatformAdmin   Boolean   @default(false)
+  isActive          Boolean   @default(true)
+  lastLoginAt       DateTime?
+  defaultOrgId      String?
+  notificationPrefs Json?
+  bankAccountHolder String?
+  bankAccountEnc    String? // AES-256-GCM encrypted account number
+  bankAccountLast4  String?
+  bankIfsc          String?
+  upiId             String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  deletedAt         DateTime?
+
+  memberships    OrganizationMember[]
+  refreshTokens  RefreshToken[]
+  authTokens     AuthToken[]
+  receipts       Receipt[]
+  claims         Claim[]              @relation("ClaimOwner")
+  reports        ExpenseReport[]
+  notifications  Notification[]
+  comments       Comment[]
+  approvals      ClaimApproval[]
+  attachments    Attachment[]
+  tickets        SupportTicket[]      @relation("TicketRequester")
+  recurring      RecurringExpense[]
+  paymentsLogged Payment[]            @relation("PaymentRecorder")
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  familyId  String
+  orgId     String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  userAgent String?
+  ip        String?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+model AuthToken {
+  id        String        @id @default(cuid())
+  userId    String
+  type      AuthTokenType
+  tokenHash String        @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime      @default(now())
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Organization {
+  id           String    @id @default(cuid())
+  name         String
+  slug         String    @unique
+  legalName    String?
+  gstin        String?
+  pan          String?
+  address      String?
+  baseCurrency String    @default("INR")
+  fyStartMonth Int       @default(4)
+  timezone     String    @default("Asia/Kolkata")
+  settings     Json      @default("{}")
+  isDemo       Boolean   @default(false)
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  members      OrganizationMember[]
+  departments  Department[]
+  teams        Team[]
+  invitations  Invitation[]
+  categories   ExpenseCategory[]
+  policies     ReimbursementPolicy[]
+  workflows    ApprovalWorkflow[]
+  receipts     Receipt[]
+  claims       Claim[]
+  reports      ExpenseReport[]
+  payments     Payment[]
+  auditLogs    AuditLog[]
+  integrations Integration[]
+  subscription Subscription?
+  recurring    RecurringExpense[]
+  delegations  Delegation[]
+  tickets      SupportTicket[]
+  attachments  Attachment[]
+}
+
+model OrganizationMember {
+  id            String       @id @default(cuid())
+  orgId         String
+  userId        String
+  roles         OrgRole[]    @default([EMPLOYEE])
+  status        MemberStatus @default(ACTIVE)
+  title         String?
+  employeeCode  String?
+  departmentId  String?
+  teamId        String?
+  managerId     String?
+  costCenter    String?
+  approvalLimit Int? // max claim amount this approver may approve without escalation
+  joinedAt      DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  org         Organization         @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user        User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department  Department?          @relation("DeptMembers", fields: [departmentId], references: [id])
+  team        Team?                @relation("TeamMembers", fields: [teamId], references: [id])
+  manager     OrganizationMember?  @relation("Reports", fields: [managerId], references: [id])
+  reports     OrganizationMember[] @relation("Reports")
+  claims      Claim[]
+  headOf      Department[]         @relation("DeptHead")
+  delegatedTo Delegation[]         @relation("DelegationFrom")
+  delegations Delegation[]         @relation("DelegationTo")
+
+  @@unique([orgId, userId])
+  @@index([orgId, managerId])
+}
+
+model Department {
+  id            String    @id @default(cuid())
+  orgId         String
+  name          String
+  code          String
+  costCenter    String?
+  headMemberId  String?
+  monthlyBudget Int?
+  createdAt     DateTime  @default(now())
+  deletedAt     DateTime?
+
+  org     Organization         @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  head    OrganizationMember?  @relation("DeptHead", fields: [headMemberId], references: [id])
+  members OrganizationMember[] @relation("DeptMembers")
+  teams   Team[]
+  claims  Claim[]
+
+  @@unique([orgId, code])
+}
+
+model Team {
+  id           String    @id @default(cuid())
+  orgId        String
+  departmentId String?
+  name         String
+  createdAt    DateTime  @default(now())
+  deletedAt    DateTime?
+
+  org        Organization         @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  department Department?          @relation(fields: [departmentId], references: [id])
+  members    OrganizationMember[] @relation("TeamMembers")
+}
+
+model Invitation {
+  id           String    @id @default(cuid())
+  orgId        String
+  email        String
+  name         String?
+  roles        OrgRole[]
+  departmentId String?
+  managerId    String?
+  tokenHash    String    @unique
+  invitedById  String
+  expiresAt    DateTime
+  acceptedAt   DateTime?
+  revokedAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, email])
+}
+
+model ExpenseCategory {
+  id          String   @id @default(cuid())
+  orgId       String
+  code        String
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+  isCustom    Boolean  @default(false)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  org       Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  claims    Claim[]
+  rules     PolicyRule[]
+  recurring RecurringExpense[]
+
+  @@unique([orgId, code])
+}
+
+model ReimbursementPolicy {
+  id            String       @id @default(cuid())
+  orgId         String
+  name          String
+  description   String?
+  isActive      Boolean      @default(true)
+  effectiveFrom DateTime     @default(now())
+  version       Int          @default(1)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  org           Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  rules         PolicyRule[]
+}
+
+model PolicyRule {
+  id         String              @id @default(cuid())
+  policyId   String
+  type       PolicyRuleType
+  categoryId String?
+  value      Int?
+  message    String?
+  createdAt  DateTime            @default(now())
+  policy     ReimbursementPolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  category   ExpenseCategory?    @relation(fields: [categoryId], references: [id])
+}
+
+model ApprovalWorkflow {
+  id        String         @id @default(cuid())
+  orgId     String
+  name      String
+  isDefault Boolean        @default(false)
+  slaDays   Int            @default(3)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  org       Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  steps     ApprovalStep[]
+}
+
+model ApprovalStep {
+  id               String           @id @default(cuid())
+  workflowId       String
+  order            Int
+  name             String
+  approverType     ApproverType
+  approverMemberId String?
+  approverRole     OrgRole?
+  minAmount        Int?
+  categoryCodes    String[]         @default([])
+  workflow         ApprovalWorkflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+}
+
+model Receipt {
+  id                  String        @id @default(cuid())
+  orgId               String
+  uploaderId          String
+  fileKey             String
+  originalName        String
+  mimeType            String
+  sizeBytes           Int
+  sha256              String
+  phash               String?
+  source              String        @default("UPLOAD")
+  scanStatus          String        @default("NOT_SCANNED")
+  status              ReceiptStatus @default(UPLOADED)
+  statusDetail        String?
+  ocrEngine           String?
+  ocrText             String?
+  ocrConfidence       Float?
+  extraction          Json?
+  overallConfidence   Float?
+  merchant            String?
+  receiptDate         DateTime?     @db.Date
+  totalAmount         Int?
+  currency            String?
+  invoiceNumber       String?
+  categoryCode        String?
+  duplicateMatches    Json?
+  attempts            Int           @default(0)
+  error               String?
+  processingStartedAt DateTime?
+  processedAt         DateTime?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+  deletedAt           DateTime?
+
+  org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  uploader User         @relation(fields: [uploaderId], references: [id])
+  claim    Claim?
+
+  @@index([orgId, uploaderId])
+  @@index([orgId, sha256])
+  @@index([status])
+}
+
+model Claim {
+  id                  String      @id @default(cuid())
+  orgId               String
+  number              String
+  type                ClaimType   @default(EXPENSE)
+  ownerId             String
+  memberId            String
+  title               String
+  categoryId          String
+  merchant            String?
+  expenseDate         DateTime    @db.Date
+  amount              Int
+  currency            String      @default("INR")
+  originalAmount      Int?
+  exchangeRate        Float?
+  businessPurpose     String?
+  notes               String?
+  projectCode         String?
+  costCenter          String?
+  departmentId        String?
+  invoiceNumber       String?
+  gstin               String?
+  taxAmount           Int?
+  receiptId           String?     @unique
+  reportId            String?
+  mileage             Json?
+  status              ClaimStatus @default(DRAFT)
+  eligibility         Json?
+  eligibilityStatus   String?
+  eligibleAmount      Int?
+  duplicateMatches    Json?
+  duplicateResolution String?
+  workflowId          String?
+  steps               Json?
+  currentStepIndex    Int?
+  currentApproverId   String? // OrganizationMember id
+  currentApproverRole OrgRole?
+  approvedAmount      Int?
+  paidAmount          Int?
+  rejectionReason     String?
+  rejectedStage       String?
+  infoRequest         String?
+  infoRequestedStage  String?
+  submittedAt         DateTime?
+  statusChangedAt     DateTime    @default(now())
+  approvedAt          DateTime?
+  paidAt              DateTime?
+  expectedPaymentDate DateTime?   @db.Date
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+  deletedAt           DateTime?
+
+  org          Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  owner        User               @relation("ClaimOwner", fields: [ownerId], references: [id])
+  member       OrganizationMember @relation(fields: [memberId], references: [id])
+  category     ExpenseCategory    @relation(fields: [categoryId], references: [id])
+  department   Department?        @relation(fields: [departmentId], references: [id])
+  receipt      Receipt?           @relation(fields: [receiptId], references: [id])
+  report       ExpenseReport?     @relation(fields: [reportId], references: [id])
+  approvals    ClaimApproval[]
+  comments     Comment[]
+  attachments  Attachment[]
+  events       ClaimEvent[]
+  paymentItems PaymentItem[]
+
+  @@unique([orgId, number])
+  @@index([orgId, ownerId, status])
+  @@index([orgId, status])
+  @@index([orgId, currentApproverId])
+}
+
+model ClaimEvent {
+  id        String   @id @default(cuid())
+  claimId   String
+  type      String
+  actorId   String?
+  actorName String?
+  message   String
+  data      Json?
+  createdAt DateTime @default(now())
+  claim     Claim    @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  @@index([claimId, createdAt])
+}
+
+model ClaimApproval {
+  id           String           @id @default(cuid())
+  claimId      String
+  stepIndex    Int
+  stepName     String
+  approverId   String
+  onBehalfOfId String?
+  decision     ApprovalDecision
+  amount       Int?
+  comment      String?
+  createdAt    DateTime         @default(now())
+  claim        Claim            @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  approver     User             @relation(fields: [approverId], references: [id])
+}
+
+model ExpenseReport {
+  id          String       @id @default(cuid())
+  orgId       String
+  ownerId     String
+  title       String
+  description String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  deletedAt   DateTime?
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  owner       User         @relation(fields: [ownerId], references: [id])
+  claims      Claim[]
+}
+
+model Payment {
+  id             String        @id @default(cuid())
+  orgId          String
+  number         String
+  method         PaymentMethod
+  reference      String
+  paidOn         DateTime      @db.Date
+  amount         Int
+  status         PaymentStatus
+  failureReason  String?
+  notes          String?
+  proofFileKey   String?
+  proofName      String?
+  proofMime      String?
+  recordedById   String
+  reconciled     Boolean       @default(false)
+  reconciledAt   DateTime?
+  reconciledById String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  org          Organization         @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  recordedBy   User                 @relation("PaymentRecorder", fields: [recordedById], references: [id])
+  items        PaymentItem[]
+  transactions PaymentTransaction[]
+
+  @@unique([orgId, number])
+  @@index([orgId, status])
+}
+
+model PaymentItem {
+  id        String  @id @default(cuid())
+  paymentId String
+  claimId   String
+  amount    Int
+  payment   Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  claim     Claim   @relation(fields: [claimId], references: [id])
+
+  @@index([claimId])
+}
+
+model PaymentTransaction {
+  id        String        @id @default(cuid())
+  paymentId String
+  status    PaymentStatus
+  reference String?
+  message   String?
+  actorId   String?
+  createdAt DateTime      @default(now())
+  payment   Payment       @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  orgId     String?
+  type      String
+  title     String
+  body      String
+  link      String?
+  readAt    DateTime?
+  emailedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+}
+
+model Comment {
+  id         String   @id @default(cuid())
+  claimId    String
+  authorId   String
+  body       String
+  isInternal Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  claim      Claim    @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  author     User     @relation(fields: [authorId], references: [id])
+}
+
+model Attachment {
+  id           String       @id @default(cuid())
+  orgId        String
+  claimId      String
+  uploaderId   String
+  fileKey      String
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  createdAt    DateTime     @default(now())
+  deletedAt    DateTime?
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  claim        Claim        @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  uploader     User         @relation(fields: [uploaderId], references: [id])
+}
+
+model AuditLog {
+  id         String        @id @default(cuid())
+  orgId      String?
+  actorId    String?
+  actorEmail String?
+  action     String
+  entityType String
+  entityId   String?
+  data       Json?
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime      @default(now())
+  org        Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, createdAt])
+  @@index([entityType, entityId])
+}
+
+model Integration {
+  id            String            @id @default(cuid())
+  orgId         String
+  provider      String
+  status        IntegrationStatus @default(NOT_CONNECTED)
+  config        Json?
+  connectedById String?
+  connectedAt   DateTime?
+  lastError     String?
+  updatedAt     DateTime          @updatedAt
+  org           Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, provider])
+}
+
+model Subscription {
+  id               String             @id @default(cuid())
+  orgId            String             @unique
+  plan             SubscriptionPlan   @default(FREE)
+  status           SubscriptionStatus @default(TRIALING)
+  seats            Int                @default(10)
+  pricePerSeat     Int                @default(0)
+  currentPeriodEnd DateTime?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  org              Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+}
+
+model SupportTicket {
+  id          String         @id @default(cuid())
+  orgId       String?
+  requesterId String
+  subject     String
+  body        String
+  status      TicketStatus   @default(OPEN)
+  priority    TicketPriority @default(MEDIUM)
+  replies     Json           @default("[]")
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  org         Organization?  @relation(fields: [orgId], references: [id], onDelete: SetNull)
+  requester   User           @relation("TicketRequester", fields: [requesterId], references: [id])
+}
+
+model RecurringExpense {
+  id             String             @id @default(cuid())
+  orgId          String
+  userId         String
+  title          String
+  categoryId     String
+  merchant       String?
+  expectedAmount Int
+  frequency      RecurringFrequency @default(MONTHLY)
+  dayOfMonth     Int                @default(1)
+  nextDueDate    DateTime           @db.Date
+  isActive       Boolean            @default(true)
+  lastClaimId    String?
+  lastNotifiedOn DateTime?          @db.Date
+  createdAt      DateTime           @default(now())
+  org            Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category       ExpenseCategory    @relation(fields: [categoryId], references: [id])
+}
+
+model Delegation {
+  id           String             @id @default(cuid())
+  orgId        String
+  fromMemberId String
+  toMemberId   String
+  startsOn     DateTime           @db.Date
+  endsOn       DateTime           @db.Date
+  reason       String?
+  revokedAt    DateTime?
+  createdAt    DateTime           @default(now())
+  org          Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  from         OrganizationMember @relation("DelegationFrom", fields: [fromMemberId], references: [id])
+  to           OrganizationMember @relation("DelegationTo", fields: [toMemberId], references: [id])
+}
+
+model AiUsage {
+  id           String   @id @default(cuid())
+  orgId        String?
+  userId       String?
+  kind         String // OCR | EXTRACTION | ASSISTANT
+  provider     String
+  model        String?
+  success      Boolean
+  durationMs   Int
+  inputTokens  Int?
+  outputTokens Int?
+  error        String?
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model EmailOutbox {
+  id        String   @id @default(cuid())
+  to        String
+  subject   String
+  body      String
+  provider  String
+  status    String   @default("LOGGED")
+  createdAt DateTime @default(now())
+}
+
+model SystemSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
