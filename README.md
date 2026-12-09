@@ -41,6 +41,18 @@ Sample receipts for testing uploads are in `samples/receipts/` as PNG photos and
 
 Re-seed the demo data at any time with `npm run db:seed`. It only replaces demo organizations and users.
 
+### Hosted demo (GitHub Pages)
+
+**https://raiden-56.github.io/Reimbursify-/** is a static, read-only build of the web app. GitHub Pages can't run the API or database, so this build (`VITE_DEMO=1`) answers API calls in the browser from a snapshot of the seeded demo data in `apps/web/public/demo/`. Sign in with any demo account above. Browsing, search, filters, org switching, receipt previews and the policy assistant's suggested questions work. Anything that would change data (submitting, approving, uploading, exports) shows a "read-only demo" message instead of pretending to succeed.
+
+- Every push to `main` rebuilds the site (`.github/workflows/pages.yml` → `gh-pages` branch).
+- To refresh the snapshot after changing the seed, run the API, then: `npm run db:seed` and `npx tsx src/dev/recordDemo.ts` (from `apps/api`). Commit `apps/web/public/demo/`.
+- Build and preview it locally with `npm run build:demo -w @reimbursify/web` and `npm run preview:demo -w @reimbursify/web` (http://localhost:5290/Reimbursify-/).
+
+### Connecting a hosted API later
+
+Build the web app with `VITE_API_URL=https://your-api.example.com/api` (and without `--mode demo`). On the API, set `APP_URL` to the web app's origin for CORS. Sign-in keeps its refresh token in a `SameSite=Strict` cookie, so serve the web app and API from the **same site** (for example `app.example.com` and `api.example.com`, or one host with the API under `/api`). A `github.io` page talking to an API on another domain would lose the session on every reload.
+
 ---
 
 ## What's in the box

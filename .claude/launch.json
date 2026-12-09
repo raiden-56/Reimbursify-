@@ -4,14 +4,35 @@
     {
       "name": "web",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev", "-w", "@reimbursify/web"],
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "-w",
+        "@reimbursify/web"
+      ],
       "port": 5280
     },
     {
       "name": "api",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev", "-w", "@reimbursify/api"],
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "-w",
+        "@reimbursify/api"
+      ],
       "port": 4100
+    },
+    {
+      "name": "pages-demo",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "preview:demo",
+        "-w",
+        "@reimbursify/web"
+      ],
+      "port": 5290
     }
   ]
 }

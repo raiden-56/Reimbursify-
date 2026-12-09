@@ -1,5 +1,6 @@
 import { store } from '@/store';
 import { refreshAccessToken } from '@/services/api';
+import { apiUrl } from '@/config';
 
 /**
  * Receipts and exports are served only to authenticated users, so links can't be plain <a href>.
@@ -7,7 +8,7 @@ import { refreshAccessToken } from '@/services/api';
  */
 export async function authedFetch(url: string, init: RequestInit = {}): Promise<Response> {
   const go = () =>
-    fetch(url, { ...init, credentials: 'include', headers: { ...(init.headers ?? {}), authorization: `Bearer ${store.getState().auth.accessToken ?? ''}` } });
+    fetch(apiUrl(url), { ...init, credentials: 'include', headers: { ...(init.headers ?? {}), authorization: `Bearer ${store.getState().auth.accessToken ?? ''}` } });
   let res = await go();
   if (res.status === 401 && (await refreshAccessToken(store.dispatch))) res = await go();
   return res;

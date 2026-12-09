@@ -41,6 +41,12 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
     res.status(409).json({ error: { code: 'INVALID_TRANSITION', message: err.message } });
     return;
   }
+  // Database unreachable (container stopped, wrong DATABASE_URL, cold-starting host).
+  if (err instanceof Prisma.PrismaClientInitializationError || (err instanceof Prisma.PrismaClientKnownRequestError && ['P1001', 'P1002', 'P1017'].includes(err.code))) {
+    console.error('[db unavailable]', (err as Error).message.split('\n').filter(Boolean).pop());
+    res.status(503).json({ error: { code: 'DB_UNAVAILABLE', message: 'The service can’t reach its database right now. Please try again in a minute.' } });
+    return;
+  }
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
     if (err.code === 'P2002') {
       res.status(409).json({ error: { code: 'CONFLICT', message: 'A record with these details already exists.' } });

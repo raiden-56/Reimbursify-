@@ -1,5 +1,6 @@
 import { createApi, fetchBaseQuery, type BaseQueryFn, type FetchArgs, type FetchBaseQueryError } from '@reduxjs/toolkit/query/react';
 import { loggedOut, tokenReceived } from '@/store/authSlice';
+import { API_BASE } from '@/config';
 
 /**
  * Single RTK Query API. Features add endpoints with `api.injectEndpoints` in their own
@@ -11,7 +12,7 @@ interface RootLike {
 }
 
 const rawBaseQuery = fetchBaseQuery({
-  baseUrl: '/api',
+  baseUrl: API_BASE,
   credentials: 'include',
   prepareHeaders: (headers, { getState }) => {
     const token = (getState() as RootLike).auth.accessToken;
@@ -24,7 +25,7 @@ let refreshing: Promise<boolean> | null = null;
 
 export async function refreshAccessToken(dispatch: (a: unknown) => unknown, orgId?: string): Promise<boolean> {
   if (!refreshing) {
-    refreshing = fetch('/api/auth/refresh', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(orgId ? { orgId } : {}) })
+    refreshing = fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(orgId ? { orgId } : {}) })
       .then(async (r) => {
         if (!r.ok) return false;
         const { accessToken } = (await r.json()) as { accessToken: string };

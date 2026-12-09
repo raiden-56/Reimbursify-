@@ -10,6 +10,7 @@ import { useAppDispatch } from '@/store';
 import { tokenReceived } from '@/store/authSlice';
 import { api, errorMessage } from '@/services/api';
 import { color } from '@/theme/tokens';
+import { IS_DEMO } from '@/config';
 import { useLoginMutation } from './api';
 import { AuthHeading, PasswordField } from './components';
 
@@ -33,7 +34,7 @@ export default function LoginPage() {
   const [params] = useSearchParams();
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const [demoOpen, setDemoOpen] = useState(false);
+  const [demoOpen, setDemoOpen] = useState(IS_DEMO);
   const { register, handleSubmit, setValue, watch, formState } = useForm<Form>({ resolver: zodResolver(loginSchema), defaultValues: { email: '', password: '' } });
   const e = formState.errors;
 
@@ -84,7 +85,7 @@ export default function LoginPage() {
         <Collapse in={demoOpen}>
           <Box sx={{ px: 2, pb: 2 }}>
             <Typography variant="caption" component="div" sx={{ mb: 1.25 }}>
-              Demo environment only. Every account uses the password <strong>Demo@12345</strong>. Select one to fill the form.
+              {IS_DEMO ? 'This is a read-only demo with sample data, so changes aren’t saved. ' : 'Demo environment only. '}Every account uses the password <strong>Demo@12345</strong>. Select one to fill the form.
             </Typography>
             <Stack spacing={0.75}>
               {DEMO.map((d) => (

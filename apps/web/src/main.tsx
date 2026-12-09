@@ -12,6 +12,7 @@ import { loggedOut } from '@/store/authSlice';
 import { refreshAccessToken } from '@/services/api';
 import { AppRoutes } from '@/routes/AppRoutes';
 import { Toaster } from '@/components/layout/Toaster';
+import { IS_DEMO } from '@/config';
 
 /** On load, exchange the httpOnly refresh cookie for an in-memory access token. */
 function Boot() {
@@ -24,13 +25,19 @@ function Boot() {
   return null;
 }
 
-createRoot(document.getElementById('root')!).render(
+async function start() {
+  if (IS_DEMO) (await import('@/demo/backend')).installDemoBackend();
+  render();
+}
+
+const render = () =>
+  createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <Provider store={store}>
       <ThemeProvider theme={theme}>
         <CssBaseline />
         <MotionConfig reducedMotion="user">
-          <BrowserRouter>
+          <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
             <Boot />
             <AppRoutes />
             <Toaster />
@@ -40,3 +47,5 @@ createRoot(document.getElementById('root')!).render(
     </Provider>
   </StrictMode>,
 );
+
+void start();

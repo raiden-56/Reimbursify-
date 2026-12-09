@@ -99,7 +99,7 @@ receiptsRouter.get('/', async (req, res) => {
     ...(from || to ? { receiptDate: { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(to) } : {}) } } : {}),
     ...(minAmount || maxAmount ? { totalAmount: { ...(minAmount ? { gte: Math.round(Number(minAmount) * 100) } : {}), ...(maxAmount ? { lte: Math.round(Number(maxAmount) * 100) } : {}) } } : {}),
     ...(status === 'unsubmitted' ? { OR: [{ claim: null }, { claim: { status: 'DRAFT' } }], status: { in: ['READY', 'NEEDS_MANUAL'] } } : {}),
-    ...(status === 'claimed' ? { claim: { isNot: null, status: { not: 'DRAFT' } } } : {}),
+    ...(status === 'claimed' ? { claim: { is: { status: { not: 'DRAFT' } } } } : {}),
     ...(status === 'processing' ? { status: { in: ['UPLOADED', 'RECOGNISING', 'OCR', 'ANALYSING', 'EXTRACTING', 'CHECKING'] } } : {}),
     ...(status === 'needs_manual' ? { status: { in: ['NEEDS_MANUAL', 'FAILED'] } } : {}),
     ...(duplicatesOnly ? { AND: [{ NOT: { duplicateMatches: { equals: Prisma.DbNull } } }, { NOT: { duplicateMatches: { equals: [] } } }] } : {}),
